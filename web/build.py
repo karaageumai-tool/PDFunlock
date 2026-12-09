@@ -5,8 +5,9 @@ web/src/template.html と web/vendor/ の qpdf-wasm を1つにまとめ、
 
     python web/build.py
 
-できあがったHTMLは単体で動きます（ダブルクリックで開ける・オフラインOK・
-そのままWebサーバー／GitHub Pages等に置いてもOK）。
+見た目（CSS）は web/style.css に分けてあります。配布するときは
+PDFロック解除ツール.html と style.css を同じフォルダに置いてください
+（ダブルクリックで開ける・オフラインOK・GitHub Pages等に置いてもOK）。
 """
 import base64
 import pathlib
