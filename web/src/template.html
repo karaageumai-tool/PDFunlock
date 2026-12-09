@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF ロック解除ツール</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1f2328; --muted: #5f6b7a;
+    --line: #d8dee6; --accent: #1a7f5a; --accent-weak: #e6f4ee;
+    --warn: #9a6700; --warn-weak: #fff6dd; --err: #b42318; --err-weak: #fdecea;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+    line-height: 1.6;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 24px; }
+  .drop {
+    display: block; border: 2px dashed var(--line); border-radius: 14px;
+    background: var(--card); padding: 40px 20px; text-align: center;
+    cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-weak); }
+  .drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .drop strong { display: block; font-size: 1.15rem; margin-bottom: 6px; }
+  .drop span { color: var(--muted); font-size: .95rem; }
+  .btn {
+    display: inline-block; border: 1px solid var(--accent); background: var(--accent);
+    color: #fff; font: inherit; font-weight: 600; padding: 8px 18px; border-radius: 8px;
+    cursor: pointer; text-decoration: none; white-space: nowrap;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn.sub { background: var(--card); color: var(--text); border-color: var(--line); font-weight: 500; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .drop .btn { margin-top: 14px; pointer-events: none; }
+  input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  #list { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 10px; }
+  .item {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px 16px; display: grid; gap: 8px;
+  }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .name { font-weight: 600; word-break: break-all; flex: 1 1 240px; }
+  .status { font-size: .92rem; color: var(--muted); }
+  .item.ok { border-color: #9fd5bd; }
+  .item.ok .status { color: var(--accent); }
+  .item.need { border-color: #e9c46a; background: var(--warn-weak); }
+  .item.need .status { color: var(--warn); }
+  .item.fail { border-color: #f1a7a0; background: var(--err-weak); }
+  .item.fail .status { color: var(--err); }
+  .pw input {
+    font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px;
+    flex: 1 1 180px; min-width: 0;
+  }
+  .bulk { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .notes {
+    margin-top: 32px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 16px 20px; font-size: .92rem;
+  }
+  .notes h2 { font-size: 1rem; margin: 0 0 6px; }
+  .notes ul { margin: 0; padding-left: 1.2em; }
+  .notes li { margin: 4px 0; }
+  footer { margin-top: 20px; color: var(--muted); font-size: .8rem; }
+  footer details { margin-top: 6px; }
+  footer pre { white-space: pre-wrap; font-size: .75rem; }
+  #loading { color: var(--muted); font-size: .9rem; margin-top: 10px; min-height: 1.4em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>PDF ロック解除ツール</h1>
+  <p class="lead">PDFの「印刷禁止・コピー禁止・編集禁止」などの制限を外します。<br>
+    ファイルはこのブラウザの中だけで処理され、インターネットには送信されません。</p>
+
+  <label class="drop" id="drop">
+    <input type="file" id="picker" accept="application/pdf,.pdf" multiple>
+    <strong>ここにPDFをドラッグ＆ドロップ</strong>
+    <span>またはクリックしてファイルを選択（複数まとめてOK）</span><br>
+    <span class="btn">PDFを選ぶ</span>
+  </label>
+  <div id="loading" aria-live="polite"></div>
+
+  <ul id="list" aria-live="polite"></ul>
+  <div class="bulk" id="bulk" hidden>
+    <button class="btn" id="dlAll">解除したPDFをまとめて保存</button>
+    <button class="btn sub" id="clear">リストを消す</button>
+  </div>
+
+  <section class="notes">
+    <h2>使い方</h2>
+    <ul>
+      <li>PDFを上の枠に入れると、すぐに解除されます。「保存」を押すと <b>元の名前_unlocked.pdf</b> がダウンロードされます。</li>
+      <li>開くときにパスワードが必要なPDFは、<b>ご自身が知っているパスワード</b>を入力すると、以後パスワード不要のPDFにできます。</li>
+      <li>パスワードを総当たりで破る機能はありません。ご自身が扱う権利のあるPDFにお使いください。</li>
+      <li>元のファイルは変更されません。</li>
+    </ul>
+  </section>
+
+  <footer>
+    PDF処理エンジン：qpdf（Apache License 2.0）／ qpdf-wasm（ISC License）
+    <details><summary>ライセンス表記</summary><pre>__LICENSE_TEXT__</pre></details>
+  </footer>
+</main>
+
+<script>
+/* ---- qpdf-wasm (ISC License, https://github.com/neslinesli93/qpdf-wasm) ---- */
+__QPDF_JS__
+</script>
+<script>
+(() => {
+  "use strict";
+  const QPDF_FACTORY = Module;          // qpdf-wasm が定義するグローバル
+  const WASM_B64 = "__QPDF_WASM_B64__";
+
+  // ---------- qpdf エンジン ----------
+  let wasmUrl = null;
+  function getWasmUrl() {
+    if (!wasmUrl) {
+      const bin = atob(WASM_B64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      wasmUrl = URL.createObjectURL(new Blob([bytes], { type: "application/wasm" }));
+    }
+    return wasmUrl;
+  }
+
+  // qpdf はエラーを console.error に出すので、モジュール生成時だけ横取りする
+  let errSink = null;
+  const origError = console.error;
+  console.error = function (...args) {
+    if (errSink) errSink.push(args.join(" "));
+    return origError.apply(console, args);
+  };
+
+  /** 1ファイルを解除する。成功で Uint8Array、失敗で例外 (code: "needpw" | "badpw" | "error") */
+  async function qpdfDecrypt(bytes, password) {
+    const errors = [];
+    errSink = errors;
+    let q;
+    try {
+      q = await QPDF_FACTORY({ locateFile: () => getWasmUrl() });
+    } finally {
+      errSink = null;
+    }
+    q.FS.writeFile("/in.pdf", bytes);
+    const args = ["--decrypt"];
+    if (password) args.push("--password=" + password);
+    args.push("/in.pdf", "/out.pdf");
+
+    let code;
+    errSink = errors;
+    try {
+      code = q.callMain(args);
+    } catch (e) {
+      code = (e && typeof e.status === "number") ? e.status : -1;
+      if (code === -1) errors.push(String(e));
+    } finally {
+      errSink = null;
+    }
+
+    let out = null;
+    try { out = q.FS.readFile("/out.pdf"); } catch (_) { /* 出力なし */ }
+
+    // qpdf の終了コード: 0=成功, 3=警告ありで成功, 2=エラー
+    if (out && (code === 0 || code === 3 || code === undefined)) return out;
+
+    const msg = errors.join("\n");
+    const err = new Error(msg || "処理に失敗しました");
+    if (/password/i.test(msg)) err.code = password ? "badpw" : "needpw";
+    else err.code = "error";
+    throw err;
+  }
+
+  // ---------- 画面 ----------
+  const $ = (id) => document.getElementById(id);
+  const list = $("list"), bulk = $("bulk"), loading = $("loading");
+  const items = [];   // {file, li, result:Uint8Array|null, outName}
+  let queue = Promise.resolve();
+
+  function outNameOf(name) {
+    const base = name.replace(/\.pdf$/i, "");
+    return base + "_unlocked.pdf";
+  }
+
+  function setState(it, cls, statusText) {
+    it.li.className = "item " + (cls || "");
+    it.statusEl.textContent = statusText;
+  }
+
+  function download(it) {
+    const url = URL.createObjectURL(new Blob([it.result], { type: "application/pdf" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = it.outName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  function addItem(file) {
+    const li = document.createElement("li");
+    li.innerHTML =
+      '<div class="row"><div class="name"></div><div class="actions"></div></div>' +
+      '<div class="status"></div>';
+    li.querySelector(".name").textContent = file.name;
+    const it = {
+      file, li, result: null, outName: outNameOf(file.name),
+      statusEl: li.querySelector(".status"), actions: li.querySelector(".actions"),
+    };
+    list.appendChild(li);
+    items.push(it);
+    bulk.hidden = false;
+    return it;
+  }
+
+  function showPasswordForm(it, again) {
+    const form = document.createElement("form");
+    form.className = "row pw";
+    form.innerHTML =
+      '<input type="password" autocomplete="off" placeholder="開くためのパスワード">' +
+      '<button class="btn" type="submit">解除</button>' +
+      '<button class="btn sub" type="button">スキップ</button>';
+    const input = form.querySelector("input");
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      if (!input.value) { input.focus(); return; }
+      const pw = input.value;
+      form.remove();
+      enqueue(it, pw);
+    });
+    form.querySelector("button[type=button]").addEventListener("click", () => {
+      form.remove();
+      setState(it, "", "スキップしました");
+    });
+    it.li.appendChild(form);
+    setState(it, "need", again
+      ? "パスワードが違います。もう一度入力してください。"
+      : "このPDFは開くのにパスワードが必要です。ご自身が知っているパスワードを入力してください。");
+    input.focus();
+  }
+
+  async function processItem(it, password) {
+    setState(it, "", "解除しています…");
+    it.actions.innerHTML = "";
+    try {
+      const bytes = new Uint8Array(await it.file.arrayBuffer());
+      if (!password && !looksLikePdf(bytes)) {
+        throw Object.assign(new Error("PDFファイルではないようです"), { code: "notpdf" });
+      }
+      it.result = await qpdfDecrypt(bytes, password);
+      setState(it, "ok", "✓ 解除できました → " + it.outName);
+      const btn = document.createElement("button");
+      btn.className = "btn"; btn.textContent = "保存";
+      btn.addEventListener("click", () => download(it));
+      it.actions.appendChild(btn);
+    } catch (e) {
+      it.result = null;
+      if (e.code === "needpw" || e.code === "badpw") {
+        showPasswordForm(it, e.code === "badpw");
+      } else if (e.code === "notpdf") {
+        setState(it, "fail", "✗ " + e.message);
+      } else {
+        setState(it, "fail", "✗ 解除できませんでした（ファイルが壊れている可能性があります）");
+        console.warn(e);
+      }
+    }
+  }
+
+  function looksLikePdf(bytes) {
+    const head = new TextDecoder("latin1").decode(bytes.subarray(0, 1024));
+    return head.includes("%PDF");
+  }
+
+  function enqueue(it, password) {
+    setState(it, "", "順番待ち…");
+    queue = queue.then(() => processItem(it, password));
+    return queue;
+  }
+
+  function addFiles(fileList) {
+    const files = Array.from(fileList).filter(
+      (f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+    if (!files.length) {
+      loading.textContent = "PDFファイルを選んでください。";
+      return;
+    }
+    loading.textContent = "";
+    files.forEach((f) => enqueue(addItem(f)));
+  }
+
+  // ---------- イベント ----------
+  const drop = $("drop"), picker = $("picker");
+  picker.addEventListener("change", () => { addFiles(picker.files); picker.value = ""; });
+  ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => {
+    e.preventDefault(); drop.classList.add("over");
+  }));
+  ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, () => drop.classList.remove("over")));
+  drop.addEventListener("drop", (e) => {
+    e.preventDefault(); e.stopPropagation(); addFiles(e.dataTransfer.files);
+  });
+  // 枠の外に落としてもブラウザがPDFを開いてしまわないように
+  window.addEventListener("dragover", (e) => e.preventDefault());
+  window.addEventListener("drop", (e) => { e.preventDefault(); addFiles(e.dataTransfer.files); });
+
+  $("dlAll").addEventListener("click", async () => {
+    const done = items.filter((it) => it.result);
+    if (!done.length) { loading.textContent = "保存できるファイルがまだありません。"; return; }
+    for (const it of done) { download(it); await new Promise((r) => setTimeout(r, 400)); }
+  });
+  $("clear").addEventListener("click", () => {
+    items.length = 0; list.innerHTML = ""; bulk.hidden = true; loading.textContent = "";
+  });
+})();
+</script>
+</body>
+</html>
