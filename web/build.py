@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
 web/src/template.html と web/vendor/ の qpdf-wasm を1つにまとめ、
-配布用の web/PDFロック解除ツール.html を作ります。
+配布用の web/index.html を作ります。
 
     python web/build.py
 
 見た目（CSS）は web/style.css に分けてあります。配布するときは
-PDFロック解除ツール.html と style.css を同じフォルダに置いてください
+index.html と style.css を同じフォルダに置いてください
 （ダブルクリックで開ける・オフラインOK・GitHub Pages等に置いてもOK）。
 """
 import base64
@@ -14,7 +14,7 @@ import pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 VENDOR = HERE / "vendor"
-OUT = HERE / "PDFロック解除ツール.html"
+OUT = HERE / "index.html"
 
 QPDF_NOTICE = """qpdf — Copyright (c) 2005-2024 Jay Berkenbilt and contributors
 Licensed under the Apache License, Version 2.0
